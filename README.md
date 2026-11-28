@@ -2,7 +2,11 @@
 
 <img src="docs/icon.svg" width="128" alt="FireFrame">
 
-# FireFrame
+# FireFrame Custom
+
+A lightly customised build of [FireFrame](https://github.com/dyascj/FireFrame) by CJ Dyas.
+See [CHANGES.md](CHANGES.md) for what differs: a Bluetooth tile in the dock, a centred
+and transparent dock, Lato instead of Inter, and no wallpaper button.
 
 ### A clean, ad-free home screen for the Amazon Fire TV Stick. No root.
 
@@ -151,7 +155,7 @@ Amazon's launcher still runs in the background, using about 35 MB instead of 140
 ./fireframe.sh wallpaper 192.168.1.50 ~/Pictures/beach.jpg
 ```
 
-The photo is resized to 1080p and becomes the wallpaper. The picture button on FireFrame cycles through it and the built-in ones.
+The photo is resized to 1080p and becomes the wallpaper. Run the command again with another photo to replace it.
 
 ## Updating
 
@@ -180,7 +184,7 @@ The list of what was turned off is saved on the TV as well as in this folder, so
 | Remote | Does |
 | --- | --- |
 | Left, Right | move along the dock |
-| Up | reach the wallpaper, apps and settings buttons |
+| Up | reach the apps and settings buttons |
 | OK | open an app |
 | Hold OK, or press Menu (☰) | move an app, take it off the dock, or add one from the app drawer |
 | Back | close a menu or the app drawer |

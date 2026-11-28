@@ -62,10 +62,15 @@ import java.util.Set;
 // as an overlay the instant Amazon's home screen opens, because Fire OS holds app launches back for
 // 5 seconds after the Home button.
 public class HomeScreen extends FrameLayout {
+    // Not a real package: a dock slot that opens Fire OS's Bluetooth device list.
+    static final String BLUETOOTH = "@bluetooth";
+    static final String BLUETOOTH_LABEL = "Bluetooth";
+
     // The dock when nothing is saved yet: these, in order, if installed, topped up to six with other apps.
     static final String[] DEFAULT_DOCK = {
-        "com.netflix.ninja",
         "com.amazon.firetv.youtube", "com.google.android.youtube.tv",
+        BLUETOOTH,
+        "com.netflix.ninja",
         "com.disney.disneyplus",
         "com.hulu.plus", "com.hulu.livingroomplus",
         "com.crunchyroll.crunchyroid",
@@ -90,6 +95,7 @@ public class HomeScreen extends FrameLayout {
             {"tv.twitch.android.viewer", "twitch"}, {"tv.twitch.android.app", "twitch"},
             {"com.tubitv", "tubi"}, {"com.tubitv.ott", "tubi"},
             {"org.jellyfin.androidtv", "jellyfin"}, {"org.xbmc.kodi", "kodi"},
+            {BLUETOOTH, "bluetooth_logo"},
         };
         for (String[] e : m) LOGOS.put(e[0], e[1]);
     }
@@ -111,6 +117,10 @@ public class HomeScreen extends FrameLayout {
     };
     static final String CUSTOM = "custom";
 
+    // How opaque the blurred copy behind the dock is. 255 is fully frosted; lower lets the
+    // sharp wallpaper show through and makes the bar read as clear glass.
+    static final int FROST_ALPHA = 190;
+
     final DecelerateInterpolator ease = new DecelerateInterpolator(2f);
     final Map<String, Bitmap> logoCache = new HashMap<>();
     final List<ViewGroup> layers = new ArrayList<>();
@@ -123,6 +133,7 @@ public class HomeScreen extends FrameLayout {
     FrameLayout root, base;
     ImageView wallView;
     GlassView glass;
+    FrameLayout.LayoutParams glassParams;
     LinearLayout dockRow;
     TextView caption, clock;
 
@@ -172,8 +183,8 @@ public class HomeScreen extends FrameLayout {
         screenW = Math.max(dm.widthPixels, dm.heightPixels);
         screenH = Math.min(dm.widthPixels, dm.heightPixels);
         s = screenW / 1920f; // laid out at 1920x1080, scaled to the real screen
-        medium = Typeface.createFromAsset(ctx.getAssets(), "fonts/Inter-Medium.ttf");
-        semibold = Typeface.createFromAsset(ctx.getAssets(), "fonts/Inter-SemiBold.ttf");
+        medium = Typeface.createFromAsset(ctx.getAssets(), "fonts/Lato-Medium.ttf");
+        semibold = Typeface.createFromAsset(ctx.getAssets(), "fonts/Lato-SemiBold.ttf");
 
         root = this;
         root.setBackgroundColor(0xFF000000);
@@ -192,11 +203,8 @@ public class HomeScreen extends FrameLayout {
         clock.setShadowLayer(px(16), 0, px(2), 0x40000000);
         base.addView(clock, at(140, 60, -2, -2));
 
-        // Top right: wallpaper, all apps, settings.
-        View first = addIcon("image", 1920 - 140 - 76 * 3 - 24 * 2, new View.OnClickListener() {
-            @Override public void onClick(View v) { nextWallpaper(); }
-        });
-        addIcon("grid_view", 1920 - 140 - 76 * 2 - 24, new View.OnClickListener() {
+        // Top right: all apps, settings.
+        View first = addIcon("grid_view", 1920 - 140 - 76 * 2 - 24, new View.OnClickListener() {
             @Override public void onClick(View v) { openDrawer(v); }
         });
         View last = addIcon("settings", 1920 - 140 - 76, new View.OnClickListener() {
@@ -216,7 +224,7 @@ public class HomeScreen extends FrameLayout {
         base.addView(caption, clp);
 
         // The dock: a frosted glass bar, its apps scrolling sideways inside it.
-        glass = new GlassView(ctx, 46, 0x2E000000);
+        glass = new GlassView(ctx, 46, 0x1A000000);
         HorizontalScrollView scroller = new HorizontalScrollView(ctx);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -227,7 +235,8 @@ public class HomeScreen extends FrameLayout {
         scroller.setClipChildren(false);
         scroller.addView(dockRow, new FrameLayout.LayoutParams(-2, -1));
         glass.addView(scroller, new FrameLayout.LayoutParams(-1, -1));
-        base.addView(glass, at(100, 680, 1720, 230));
+        glassParams = at(100, 680, 1720, 230);
+        base.addView(glass, glassParams);
 
         showWallpaper(wallpaperKey());
         buildDock();
@@ -322,14 +331,28 @@ public class HomeScreen extends FrameLayout {
         return sorted;
     }
 
+    // A dock entry is an installed app, or the built-in Bluetooth shortcut.
+    boolean inDock(String p, Map<String, String> apps) {
+        return BLUETOOTH.equals(p) ? bluetoothAvailable() : apps.containsKey(p);
+    }
+
+    boolean bluetoothAvailable() {
+        try {
+            pm.getApplicationInfo(HomeService.AMAZON_SETTINGS, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     List<String> dockApps(Map<String, String> apps) {
         List<String> out = new ArrayList<>();
         String saved = prefs.getString("dock", null);
         if (saved != null) {
-            for (String p : saved.split(",")) if (apps.containsKey(p)) out.add(p);
+            for (String p : saved.split(",")) if (inDock(p, apps)) out.add(p);
             return out;
         }
-        for (String p : DEFAULT_DOCK) if (apps.containsKey(p) && !out.contains(p)) out.add(p);
+        for (String p : DEFAULT_DOCK) if (inDock(p, apps) && !out.contains(p)) out.add(p);
         for (String p : apps.keySet()) {
             if (out.size() >= 6) break;
             if (!out.contains(p) && !isSystem(p)) out.add(p);
@@ -358,13 +381,32 @@ public class HomeScreen extends FrameLayout {
         int keep = focused != null && focused.getParent() == dockRow ? dockRow.indexOfChild(focused) : 0;
         dock = dockApps(apps);
         dockRow.removeAllViews();
-        for (String p : dock) dockRow.addView(tile(p, apps.get(p), 288, 200, true), new LinearLayout.LayoutParams(px(288), px(200)));
+        for (String p : dock) dockRow.addView(tile(p, dockLabel(p, apps), 288, 200, true), new LinearLayout.LayoutParams(px(288), px(200)));
         if (dock.isEmpty()) {
             View add = textTile("Add apps", 288, 200);
             add.setOnClickListener(this::openDrawer);
             dockRow.addView(add, new LinearLayout.LayoutParams(px(288), px(200)));
         }
+        // Shrink the glass bar to the tiles actually in the dock, so a short dock doesn't trail off empty.
+        fitDockGlass(dockRow.getChildCount());
         if (layers.isEmpty()) dockRow.getChildAt(Math.min(keep, dockRow.getChildCount() - 1)).requestFocus();
+    }
+
+    // Tile width plus the scroller's 15px padding on each side. Widths are in the same
+    // design pixels as at(); the bar never grows past the six-tile original. It stays
+    // centred on the screen, so a short dock sits in the middle instead of hugging the left.
+    void fitDockGlass(int tiles) {
+        if (glassParams == null) return;
+        int width = Math.min(1720, tiles * 288 + 30);
+        if (glassParams.width == px(width)) return;
+        glassParams.width = px(width);
+        glassParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        glassParams.leftMargin = 0;
+        glass.setLayoutParams(glassParams);
+    }
+
+    String dockLabel(String p, Map<String, String> apps) {
+        return BLUETOOTH.equals(p) ? BLUETOOTH_LABEL : apps.get(p);
     }
 
     void launch(final String p, String label) {
@@ -374,12 +416,30 @@ public class HomeScreen extends FrameLayout {
     }
 
     void startApp(String p) {
+        if (BLUETOOTH.equals(p)) {
+            openBluetooth();
+            return;
+        }
         Intent i = pm.getLeanbackLaunchIntentForPackage(p);
         if (i == null) i = pm.getLaunchIntentForPackage(p);
         try {
             ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
             showCaption("Couldn't open that app");
+        }
+    }
+
+    // Jump straight to Fire OS's "Remotes & Bluetooth Devices" list, skipping the settings menus.
+    void openBluetooth() {
+        HomeService.pause(true);
+        Intent bt = new Intent().setClassName(HomeService.AMAZON_SETTINGS,
+                "com.amazon.tv.settings.v2.tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (start(bt)) return;
+        // Older or newer Fire OS builds may rename it; fall back to the generic Bluetooth settings screen.
+        HomeService.pause(false);
+        if (!start(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
+            showCaption("Bluetooth settings aren't available");
         }
     }
 
@@ -448,10 +508,26 @@ public class HomeScreen extends FrameLayout {
         pill.setColor(0x33FFFFFF);
         pill.setCornerRadius(px(radius));
         pill.setAlpha(0);
-        t.setBackground(pill);
+        // A view of its own draws the highlight, so it can be inset all round: tiles sit flush
+        // against each other, and a background would fill the whole tile instead.
+        final View glow = new View(ctx) {
+            @Override protected void onDraw(Canvas c) {
+                int i = px(10);
+                pill.setBounds(i, i, Math.max(i, getWidth() - i), Math.max(i, getHeight() - i));
+                pill.draw(c);
+            }
+        };
+        glow.setClickable(false);
+        glow.setFocusable(false);
+        t.addView(glow, new FrameLayout.LayoutParams(-1, -1));
         t.setOnFocusChangeListener((v, has) -> {
             if (has && t.getParent() == dockRow) lastDock = dockRow.indexOfChild(t);
-            ObjectAnimator.ofInt(pill, "alpha", pill.getAlpha(), has ? 255 : 0).setDuration(140).start();
+            // The pill is drawn by glow.onDraw, not used as a background, so it has to be told to
+            // repaint on every frame of the fade — otherwise the highlight blinks once and vanishes.
+            ObjectAnimator fade = ObjectAnimator.ofInt(pill, "alpha", pill.getAlpha(), has ? 255 : 0);
+            fade.setDuration(140);
+            fade.addUpdateListener(a -> glow.invalidate());
+            fade.start();
             t.animate().scaleX(has ? lift : 1).scaleY(has ? lift : 1).setDuration(180).setInterpolator(ease).start();
         });
         return t;
@@ -783,6 +859,9 @@ public class HomeScreen extends FrameLayout {
                 m.setScale(k, k);
                 m.postTranslate((screenW - blur.getWidth() * k) / 2 - loc[0], (screenH - blur.getHeight() * k) / 2 - loc[1]);
                 photo.getShader().setLocalMatrix(m);
+                // Under 100% so more of the sharp wallpaper shows through: the bar reads as clear
+                // glass rather than frosted.
+                photo.setAlpha(FROST_ALPHA);
                 c.drawRoundRect(rect, radius, radius, photo);
             }
             c.drawRoundRect(rect, radius, radius, tint);

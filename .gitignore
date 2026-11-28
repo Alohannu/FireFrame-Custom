@@ -2,3 +2,6 @@ out/
 key.jks
 disabled.txt
 .DS_Store
+out*/
+test/
+*.apk
