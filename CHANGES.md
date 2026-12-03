@@ -75,3 +75,39 @@ weiterhin über `fireframe.sh wallpaper` setzen.
 - Der Accessibility-Dienst kann nach Updates oder langem Standby aus der Bindung
   fallen. Danach überlagert FireFrame den Startbildschirm nicht mehr. Ein
   Neustart des Geräts behebt es.
+## Zusätzliche Skripte
+
+### `fireframe-waechter.sh` — hält den Homescreen am Leben
+
+Fire OS schaltet FireFrames Accessibility-Dienst im laufenden Betrieb ab: Die
+Einstellung `enabled_accessibility_services` verschwindet, nicht nur die
+Bindung. Danach überlagert FireFrame Amazons Startbildschirm nicht mehr.
+
+Der Wächter prüft regelmäßig, ob der Dienst eingetragen **und gebunden** ist,
+und trägt ihn sonst wieder ein.
+
+```sh
+./fireframe-waechter.sh --status   # Zustand anzeigen
+./fireframe-waechter.sh --check    # einmal prüfen und reparieren
+./fireframe-waechter.sh --watch    # alle 120s prüfen, im Vordergrund
+./fireframe-waechter.sh --stop     # beenden
+FIREFRAME_IP=192.168.1.50 ./fireframe-waechter.sh --check   # andere IP
+```
+
+Der Stick kann sich **nicht** selbst reparieren: `android.permission.REBOOT`
+und `WRITE_SECURE_SETTINGS` sind Amazon-Signatur-Permissions. Amazons Launcher
+lässt sich ebenfalls nicht ersetzen — `pm disable-user` verweigert mit
+"protected package", und sein HOME-Filter hat Priorität 950.
+
+Für den Dauerbetrieb unter macOS als LaunchAgent (`~/Library/LaunchAgents/`).
+Das Skript muss dabei außerhalb von `~/Documents` liegen, sonst blockiert
+macOS' Datenschutz den Start mit `Operation not permitted` (Exit-Code 126).
+
+### `bluetooth-geraete.sh` — direkt zu "Andere Bluetooth-Geräte"
+
+Öffnet die Bluetooth-Seite und setzt den Cursor auf "Andere Bluetooth-Geräte".
+
+```sh
+./bluetooth-geraete.sh              # Standard-IP
+./bluetooth-geraete.sh 192.168.1.50 # andere IP
+```
