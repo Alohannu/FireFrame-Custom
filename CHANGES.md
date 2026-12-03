@@ -86,6 +86,13 @@ Bindung. Danach überlagert FireFrame Amazons Startbildschirm nicht mehr.
 Der Wächter prüft regelmäßig, ob der Dienst eingetragen **und gebunden** ist,
 und trägt ihn sonst wieder ein.
 
+**Nur im Heimnetz aktiv.** Ist der Stick nicht erreichbar, pausiert er und
+schreibt nichts ins Log — statt jede Runde einen Fehler zu protokollieren. Ein
+kurzer Ping bricht die Runde sofort ab, damit unterwegs keine Zeit mit
+Verbindungsversuchen verloren geht. Kommt der Stick zurück, läuft er von selbst
+weiter. Der WLAN-Name wird bewusst nicht geprüft: macOS gibt ihn ohne
+Ortungsdienste-Freigabe nicht heraus.
+
 ```sh
 ./fireframe-waechter.sh --status   # Zustand anzeigen
 ./fireframe-waechter.sh --check    # einmal prüfen und reparieren

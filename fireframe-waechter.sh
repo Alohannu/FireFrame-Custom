@@ -17,7 +17,7 @@
 
 set -u
 
-# Die IP des Sticks. Ueberschreibbar per Umgebungsvariable oder erster Option:
+# Die IP des Sticks. Ueberschreibbar per Umgebungsvariable:
 #   FIREFRAME_IP=192.168.1.50 ./fireframe-waechter.sh --check
 IP="${FIREFRAME_IP:-192.168.0.200}"
 PKG="com.fireframe.home"
@@ -43,6 +43,9 @@ mkdir -p "$STATE" 2>/dev/null
 
 connect() {
   "$ADB" devices | grep -q "^$TV[[:space:]]*device$" && return 0
+  # A quick reachability check first: away from home this fails at once instead
+  # of waiting through the retries below every single round.
+  ping -c 1 -W 1000 "$IP" >/dev/null 2>&1 || return 1
   "$ADB" connect "$TV" >/dev/null 2>&1
   for _ in $(seq 1 5); do
     "$ADB" devices | grep -q "^$TV[[:space:]]*device$" && return 0
@@ -97,12 +100,20 @@ watch() {
   fi
   echo $$ > "$PIDFILE"
   echo "Überwache alle ${INTERVAL}s. Log: $LOGFILE"
+  echo "Nur im Heimnetz aktiv: ist der Stick nicht erreichbar, wird pausiert."
   echo "Beenden mit: $0 --stop"
+  # Away from home the stick simply isn't there. That is not an error, so the log
+  # records each change of state once instead of every round. Starts at "unknown"
+  # so the first round always says which state it found.
+  local was_home=-1
   while true; do
     if connect; then
+      [ "$was_home" != "1" ] && echo "$(date '+%Y-%m-%d %H:%M:%S')  Heimnetz erkannt - Überwachung läuft" >>"$LOGFILE"
+      was_home=1
       healthy || repair >>"$LOGFILE" 2>&1
     else
-      echo "$(date '+%Y-%m-%d %H:%M:%S')  Stick nicht erreichbar" >>"$LOGFILE"
+      [ "$was_home" != "0" ] && echo "$(date '+%Y-%m-%d %H:%M:%S')  Stick nicht erreichbar - pausiert bis er wieder da ist" >>"$LOGFILE"
+      was_home=0
     fi
     sleep "$INTERVAL"
   done
